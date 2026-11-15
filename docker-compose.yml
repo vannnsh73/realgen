@@ -1,0 +1,161 @@
+version: "3.9"
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: realgen-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-realgen_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-realgen_password}
+      POSTGRES_DB: ${POSTGRES_DB:-realgen_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-realgen_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - realgen-network
+
+  # Redis Cache & Message Broker
+  redis:
+    image: redis:7-alpine
+    container_name: realgen-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-realgen_redis_password}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - realgen-network
+
+  # FastAPI Backend
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: realgen-api
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URI: postgresql+psycopg2://${POSTGRES_USER:-realgen_user}:${POSTGRES_PASSWORD:-realgen_password}@postgres:5432/${POSTGRES_DB:-realgen_db}?sslmode=disable
+      REDIS_URL: redis://:${REDIS_PASSWORD:-realgen_redis_password}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-realgen_redis_password}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-realgen_redis_password}@redis:6379/0
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://web:3000"]}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      MESSAGING_PROVIDER: ${MESSAGING_PROVIDER:-fake}
+      WHATSAPP_API_TOKEN: ${WHATSAPP_API_TOKEN}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - realgen-network
+    restart: unless-stopped
+
+  # Celery Worker (async task processing)
+  celery_worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: realgen-celery-worker
+    command: celery -A app.workers.celery_app worker --loglevel=info
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URI: postgresql+psycopg2://${POSTGRES_USER:-realgen_user}:${POSTGRES_PASSWORD:-realgen_password}@postgres:5432/${POSTGRES_DB:-realgen_db}?sslmode=disable
+      REDIS_URL: redis://:${REDIS_PASSWORD:-realgen_redis_password}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-realgen_redis_password}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-realgen_redis_password}@redis:6379/0
+      JWT_SECRET: ${JWT_SECRET}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      MESSAGING_PROVIDER: ${MESSAGING_PROVIDER:-fake}
+      WHATSAPP_API_TOKEN: ${WHATSAPP_API_TOKEN}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - realgen-network
+    restart: unless-stopped
+
+  # Next.js Frontend
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: realgen-web
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://api:8000}
+      INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:8000}
+      NEXT_PUBLIC_ENVIRONMENT: ${NEXT_PUBLIC_ENVIRONMENT:-production}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - realgen-network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy (optional but recommended for production)
+  nginx:
+    image: nginx:alpine
+    container_name: realgen-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - api
+      - web
+    networks:
+      - realgen-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  realgen-network:
+    driver: bridge

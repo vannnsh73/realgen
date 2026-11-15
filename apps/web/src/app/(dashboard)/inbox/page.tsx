@@ -1,0 +1,21 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api-client";
+import { useAuth } from "@/hooks/use-auth";
+
+type Message = { id: string; type: string; body: string; sender: string; created_at: string };
+type Conversation = { lead: { id: string; name: string; phone: string; opted_out: boolean }; messages: Message[] };
+
+export default function InboxPage() {
+  const client = useQueryClient();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [selectedTemplates, setSelectedTemplates] = useState<Record<string, string>>({});
+  const { workspace } = useAuth();
+  const approvedTemplates = (workspace?.whatsapp_config?.approved_templates || []) as string[];
+  const { data = [], isLoading, error } = useQuery<Conversation[]>({ queryKey: ["inbox"], queryFn: () => apiClient("/inbox") });
+  const send = useMutation({ mutationFn: ({ id, message, template_name }: { id: string; message: string; template_name?: string }) => apiClient(`/inbox/${id}/reply`, { method: "POST", body: JSON.stringify({ message, template_name }) }), onSuccess: (_, vars) => { setDrafts((current) => ({ ...current, [vars.id]: "" })); client.invalidateQueries({ queryKey: ["inbox"] }); } });
+  return <main className="mx-auto flex w-full max-w-5xl flex-col gap-5"><header><h1 className="text-2xl font-bold text-on-surface">Shared inbox</h1><p className="text-sm text-on-surface-variant">Review conversations; free-form replies work for 24 hours after the buyer’s message. Templates require recorded consent.</p></header>{isLoading ? <p>Loading conversations…</p> : error ? <p role="alert">Could not load inbox. Refresh to retry.</p> : data.length ? data.map(({ lead, messages }) => <section key={lead.id} className="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5"><div className="flex items-center justify-between"><div><Link href={`/leads/${lead.id}`} className="font-bold underline">{lead.name}</Link><p className="text-xs text-on-surface-variant">{lead.phone}</p></div>{lead.opted_out && <span className="text-xs font-semibold text-error">Opted out</span>}</div><div className="my-4 flex max-h-64 flex-col gap-2 overflow-auto">{messages.length ? messages.map((message) => <article key={message.id} className={`max-w-[85%] rounded-xl p-3 text-sm ${message.sender === "buyer" ? "self-start bg-surface-container-low" : "self-end bg-primary-container text-on-primary"}`}><p>{message.body}</p><time className="mt-1 block text-[10px] opacity-70">{new Date(message.created_at).toLocaleString()}</time></article>) : <p className="text-xs text-on-surface-variant">No WhatsApp messages recorded yet.</p>}</div><form onSubmit={(e) => { e.preventDefault(); const message = drafts[lead.id]?.trim() || ""; const template_name = selectedTemplates[lead.id] || undefined; if (message || template_name) send.mutate({ id: lead.id, message, template_name }); }} className="grid gap-2 sm:grid-cols-[1fr_auto_auto]"><input value={drafts[lead.id] || ""} onChange={(e) => setDrafts((current) => ({ ...current, [lead.id]: e.target.value }))} disabled={lead.opted_out} placeholder="Reply or add template text…" className="min-w-0 rounded-xl border p-3 text-sm disabled:opacity-50"/><select value={selectedTemplates[lead.id] || ""} onChange={(e) => setSelectedTemplates((current) => ({ ...current, [lead.id]: e.target.value }))} disabled={lead.opted_out || !approvedTemplates.length} className="rounded-xl border px-3 text-xs"><option value="">Free-form reply</option>{approvedTemplates.map((template) => <option key={template} value={template}>{template}</option>)}</select><button disabled={lead.opted_out || send.isPending || (!drafts[lead.id]?.trim() && !selectedTemplates[lead.id])} className="rounded-xl bg-primary-container px-4 text-sm font-semibold text-on-primary disabled:opacity-50">Send</button></form>{send.isError && <p role="alert" className="mt-2 text-xs text-error">{send.error.message}. Record consent or use an approved template.</p>}</section>) : <p className="rounded-2xl bg-surface-container-low p-8 text-center text-sm">No conversations yet.</p>}</main>;
+}

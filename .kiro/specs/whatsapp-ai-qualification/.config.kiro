@@ -1,0 +1,12 @@
+{
+  "specName": "whatsapp-ai-qualification",
+  "specType": "feature",
+  "workflowType": "requirements-first",
+  "phase": 3,
+  "description": "WhatsApp integration and AI-powered lead qualification for 24/7 automated responses",
+  "createdAt": "2025-01-15T00:00:00Z",
+  "status": "spec-complete",
+  "requirements": "requirements.md",
+  "design": "design.md",
+  "tasks": "tasks.md"
+}

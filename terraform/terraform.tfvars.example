@@ -1,0 +1,56 @@
+# Example Terraform Variables for Production Deployment
+# Copy this to terraform.tfvars and fill in your values
+
+aws_region     = "us-east-1"
+environment    = "production"
+
+# Database Configuration
+db_instance_class    = "db.t3.small"
+db_allocated_storage = 100
+db_password          = "your-very-secure-database-password-change-me-32-chars-min"
+
+# Redis Configuration
+redis_node_type        = "cache.t3.small"
+redis_num_cache_nodes  = 2
+redis_auth_token       = "your-secure-redis-auth-token-32-chars-min"
+
+# Domain Configuration
+domain_name           = "yourdomain.com"
+domain_zone_id        = "Z1234567890ABC"  # Your Route53 hosted zone ID
+certificate_domain   = "yourdomain.com"
+certificate_subject_alternative_names = [
+  "yourdomain.com",
+  "www.yourdomain.com",
+  "api.yourdomain.com"
+]
+
+# Container Registry
+ecr_repository_api = "123456789.dkr.ecr.us-east-1.amazonaws.com/realgen-api"
+ecr_repository_web = "123456789.dkr.ecr.us-east-1.amazonaws.com/realgen-web"
+
+# Alerting
+alert_email = "ops@yourdomain.com"
+
+# Application Environment Variables
+realgen_env_vars = {
+  API_V1_PREFIX                    = "/api/v1"
+  JWT_ALGORITHM                    = "HS256"
+  ACCESS_TOKEN_EXPIRE_MINUTES      = "60"
+  REFRESH_TOKEN_EXPIRE_DAYS        = "7"
+  LLM_PROVIDER                     = "anthropic"
+  AI_MODEL_NAME                    = "claude-3-5-sonnet-20241022"
+  MESSAGING_PROVIDER               = "whatsapp_cloud"
+  LOG_LEVEL                        = "info"
+  CORS_ORIGINS                     = "[\"https://yourdomain.com\", \"https://www.yourdomain.com\"]"
+  COOKIE_DOMAIN                    = "yourdomain.com"
+  COOKIE_SECURE                    = "true"
+  COOKIE_SAMESITE                  = "strict"
+}
+
+project_tags = {
+  Project         = "RealGen"
+  Environment     = "production"
+  ManagedBy       = "Terraform"
+  CostCenter      = "engineering"
+  Owner           = "devops-team"
+}

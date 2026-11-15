@@ -1,0 +1,43 @@
+# Git
+.git
+.gitignore
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+.npm
+.yarn
+
+# Next.js
+.next/
+out/
+build/
+
+# Development
+.env.local
+.env.*.local
+.env.development
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Database
+*.db
+
+# Tests
+.pytest_cache
+__pycache__
+
+# Documentation
+README.md
+docs/
